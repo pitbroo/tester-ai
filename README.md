@@ -2,6 +2,13 @@
 
 Instrukcja współpracy dla agentów AI i kontrakty projektu znajdują się w [AGENTS.md](AGENTS.md). Wymagania produktu MVP opisuje [spec-start.MD](spec-start.MD).
 
+## Widoki w aplikacji
+
+![alt text](image.png)
+![alt text](image-2.png)
+![alt text](image-1.png)
+
+
 ## Uruchomienie lokalne
 
 ```bash
