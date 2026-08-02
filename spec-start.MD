@@ -22,6 +22,7 @@ Webowa aplikacja do automatycznego testowania REST API. Użytkownik dostarcza de
 - Zwykłe pola: dokładne porównanie wartości.
 - Pola oznaczone jako AI: porównanie znaczeniowe przez model skonfigurowany po stronie backendu.
 - Model użytkownik wybiera na froncie wyłącznie z listy dostępnej w konfiguracji backendu.
+- Runner obsługuje wymienne adaptery OpenAI, Anthropic, Azure AI Foundry, Gemini oraz dowolny endpoint kompatybilny z API OpenAI. Klucze są wyłącznie zmiennymi środowiskowymi backendu i nigdy nie trafiają do UI, historii ani pliku importu.
 - Wynik dla pola: `true` albo `false`.
 - Wynik dla całego przypadku: `true`, gdy wszystkie wymagane pola są zaliczone; w przeciwnym razie `false`.
 - Tryby porównania:
