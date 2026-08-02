@@ -1,4 +1,5 @@
 @import "tailwindcss";
+.provider-note{color:#7a8594;font-size:10px;line-height:1.45;margin:8px 0 0}
 
 :root { --ink:#172033; --muted:#6b7484; --line:#e7eaf0; --canvas:#f7f8fb; --teal:#0b8c83; --teal-dark:#087169; --navy:#111b2e; --mint:#e8f7f4; --red:#bf3f4e; }
 * { box-sizing:border-box; }

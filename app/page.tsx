@@ -343,6 +343,7 @@ export default function Home() {
                 <div className="card-title"><div><p className="eyebrow">KROK 2</p><h3>Reguły porównywania</h3></div></div>
                 <label>Tryb porównania<select value={comparisonMode} onChange={(event) => setComparisonMode(event.target.value)}><option value="hybrid">Dokładnie → AI, gdy wynik jest różny</option><option value="exact">Tylko dokładne porównanie</option><option value="ai">Full AI dla wszystkich pól</option></select></label>
                 <label>Model do pól AI<select value={model} onChange={(event) => setModel(event.target.value)}>{models.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+                <p className="provider-note">Dostawcy z kluczami skonfigurowanymi w backendzie pojawiają się automatycznie. Klucze nie są wysyłane do przeglądarki.</p>
                 <label>Liczba równoległych zapytań<div className="thread-control"><input type="range" min="1" max="12" value={threads} onChange={(event) => setThreads(Number(event.target.value))} /><output>{threads}</output></div></label>
               </article>
             </section>

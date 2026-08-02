@@ -1,6 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { access, readFile } from "node:fs/promises";
 import { basename } from "node:path";
+import { availableModels, compareWithAi } from "./ai.js";
 
 const port = Number(process.env.TESTER_AI_PORT ?? 4100);
 const DEFAULT_TIMEOUT_MS = Number(process.env.TESTER_AI_TIMEOUT_MS ?? 30_000);
@@ -19,14 +20,6 @@ type RunRequest = {
 };
 
 type FieldMapping = { source: string; request: string; response: string; ai?: boolean };
-
-const models = [
-  {
-    id: "local-semantic",
-    label: "Lokalny porównywacz semantyczny",
-    description: "Normalizuje formatowanie i porównuje znaczenie prostych danych.",
-  },
-];
 
 function send(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, {
@@ -134,7 +127,7 @@ async function buildRequest(testCase: TestCase, method: string, schema?: unknown
 async function runCase(testCase: TestCase, request: RunRequest) {
   const startedAt = performance.now();
   const method = request.service.method.toUpperCase();
-  const mappings = request.mappings?.length ? request.mappings : Object.keys(testCase).filter((key) => key.toLowerCase() !== "id").map((field) => ({ source: field, request: field, response: field }));
+  const mappings: FieldMapping[] = request.mappings?.length ? request.mappings : Object.keys(testCase).filter((key) => key.toLowerCase() !== "id").map((field) => ({ source: field, request: field, response: field }));
   const { init, query } = await buildRequest(testCase, method, request.requestSchema, mappings);
   const url = new URL(request.service.endpoint.replace(/\{ID\}/gi, encodeURIComponent(testCase.id)));
   if (query) query.forEach((value, key) => url.searchParams.set(key, value));
@@ -144,15 +137,24 @@ async function runCase(testCase: TestCase, request: RunRequest) {
   const contentType = response.headers.get("content-type") ?? "";
   const body = contentType.includes("application/json") ? await response.json() : await response.text();
   const aiFields = new Set((request.aiFields ?? []).map((field) => field.toLocaleLowerCase("pl-PL")));
-  const fieldResults = mappings.map((mapping) => {
+  const selectedModel = request.model ?? "local-semantic";
+  const fieldResults = await Promise.all(mappings.map(async (mapping) => {
     const expected = testCase[mapping.source];
     const actual = getResponseValue(body, mapping.source);
     const exact = String(expected ?? "") === String(actual ?? "");
     const canUseAi = Boolean(mapping.ai) || aiFields.has(`${mapping.source}_wynik`.toLocaleLowerCase("pl-PL"));
-    const ai = canUseAi && semanticMatch(expected, actual);
-    const passed = request.comparisonMode === "ai" ? semanticMatch(expected, actual) : exact || (request.comparisonMode === "hybrid" && ai);
-    return { field: mapping.source, expected, actual, passed, comparedBy: exact ? "exact" : canUseAi && request.comparisonMode !== "exact" ? "ai" : "exact" };
-  });
+    const shouldUseAi = selectedModel !== "local-semantic" && (request.comparisonMode === "ai" || (request.comparisonMode === "hybrid" && canUseAi && !exact));
+    if (!shouldUseAi) {
+      const passed = request.comparisonMode === "ai" ? semanticMatch(expected, actual) : exact;
+      return { field: mapping.source, expected, actual, passed, comparedBy: "exact" as const };
+    }
+    try {
+      const passed = await compareWithAi(expected, actual, selectedModel);
+      return { field: mapping.source, expected, actual, passed, comparedBy: "ai" as const };
+    } catch (error) {
+      return { field: mapping.source, expected, actual, passed: false, comparedBy: "ai" as const, error: `Ocena AI nie powiodła się: ${errorMessage(error)}` };
+    }
+  }));
 
   const failedFields = fieldResults.filter((field) => !field.passed).map((field) => field.field);
   const error = !response.ok
@@ -193,7 +195,7 @@ async function runWithConcurrency(request: RunRequest) {
 
 const server = createServer(async (request, response) => {
   if (request.method === "OPTIONS") return send(response, 204, {});
-  if (request.method === "GET" && request.url === "/api/models") return send(response, 200, { models });
+  if (request.method === "GET" && request.url === "/api/models") return send(response, 200, { models: availableModels() });
   if (request.method === "POST" && request.url === "/api/test-runs") {
     try {
       const body = (await getBody(request)) as RunRequest;
@@ -202,10 +204,12 @@ const server = createServer(async (request, response) => {
       if (!["GET", "POST", "PUT", "PATCH"].includes(method)) return send(response, 400, { error: "Dozwolone metody to GET, POST, PUT i PATCH." });
       const endpoint = new URL(body.service.endpoint);
       if (!["http:", "https:"].includes(endpoint.protocol)) return send(response, 400, { error: "Endpoint musi używać HTTP albo HTTPS." });
+      const model = body.model ?? "local-semantic";
+      if (!availableModels().some((item) => item.id === model)) return send(response, 400, { error: "Wybrany model AI nie jest skonfigurowany w backendzie." });
       console.log(`[testerAI] test run started: ${body.cases.length} cases, ${method} ${safeEndpoint(body.service.endpoint)}`);
       const results = await runWithConcurrency(body);
       console.log(`[testerAI] test run completed: ${results.filter((result) => (result as { passed?: boolean }).passed).length}/${results.length} passed`);
-      return send(response, 200, { model: body.model ?? models[0].id, results });
+      return send(response, 200, { model, results });
     } catch (error) {
       const message = errorMessage(error);
       console.error("[testerAI] test run rejected:", message);
